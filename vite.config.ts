@@ -106,23 +106,39 @@ function webAppFiles(): Map<string, { type: string; body: string | Uint8Array }>
   return files
 }
 
+/**
+ * Cloudflare 静态资源的响应头配置（_headers，部署时读取，本身不对外提供）。
+ * 默认所有文件 max-age=0 + ETag 协商；只有带哈希的 assets/ 可以永久缓存。
+ * 只在网页版构建时输出：放进 public/ 会被复制到扩展目录，而 Chrome 拒绝加载含 “_” 开头文件的扩展。
+ */
+function headersFile(base: string) {
+  return `${base}assets/*\n  Cache-Control: public, max-age=31536000, immutable\n`
+}
+
+/** 部署平台的配置文件：不是网页的一部分，不预缓存 */
+const PLATFORM_FILES = new Set(['_headers'])
+
 /** Service Worker 源文件（不经打包，构建时注入清单后输出为 sw.js） */
 const SW_SOURCE = new URL('./src/service-worker.js', import.meta.url)
 
 /**
  * 输出 sw.js：注入本次构建的版本号（由全部输出文件的路径与内容计算）与预缓存清单。
  * 字体（woff2，多个语言子集，大多用不到）不预缓存，用到时由 Service Worker 再缓存。
+ * index.html 按目录地址（./）预缓存：Cloudflare 会把 /index.html 重定向到 /，
+ * 缓存到的重定向响应不能用来回应导航请求。
  */
 function writeServiceWorker(outDir: string) {
   const files = readdirSync(outDir, { recursive: true, encoding: 'utf8' })
     .map((file) => file.split(sep).join('/'))
-    .filter((file) => file !== 'sw.js' && statSync(join(outDir, file)).isFile())
+    .filter((file) => file !== 'sw.js' && !PLATFORM_FILES.has(file) && statSync(join(outDir, file)).isFile())
     .sort()
   const hash = createHash('sha256')
   for (const file of files) hash.update(file).update(readFileSync(join(outDir, file)))
   const manifest = {
     version: hash.digest('hex').slice(0, 12),
-    precache: files.filter((file) => !file.endsWith('.woff2')),
+    precache: files
+      .filter((file) => !file.endsWith('.woff2'))
+      .map((file) => (file === 'index.html' ? './' : file)),
   }
   const source = readFileSync(SW_SOURCE, 'utf8')
   writeFileSync(join(outDir, 'sw.js'), `self.__LUCID_SW__ = ${JSON.stringify(manifest)}\n\n${source}`)
@@ -157,6 +173,7 @@ function webApp(): Plugin {
       for (const [fileName, file] of getFiles()) {
         this.emitFile({ type: 'asset', fileName, source: file.body })
       }
+      this.emitFile({ type: 'asset', fileName: '_headers', source: headersFile(base) })
     },
     // 所有文件（含 public/ 的复制）写完之后再生成 Service Worker 的清单
     closeBundle() {
@@ -187,8 +204,8 @@ function webApp(): Plugin {
 
 // 两种构建：
 // - 扩展版 `pnpm build`        → dist/（Chrome 加载的目录，路径不要改）
-// - 网页版 `pnpm build:web`    → dist-web/（--mode web）。部署在子路径下时用 BASE_PATH 指定前缀，
-//   如 GitHub Pages：BASE_PATH=/仓库名/ pnpm build:web（见 .github/workflows/deploy-pages.yml）
+// - 网页版 `pnpm build:web`    → dist-web/（--mode web），部署到 Cloudflare（见 wrangler.jsonc）。
+//   部署在子路径下时用 BASE_PATH 指定前缀，如 BASE_PATH=/lucid/ pnpm build:web
 // - 开发预览 `pnpm dev`         → 按网页版提供主屏幕图标等文件
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => {

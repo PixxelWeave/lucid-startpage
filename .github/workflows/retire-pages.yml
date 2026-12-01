@@ -1,0 +1,36 @@
+# 停用旧地址：把 GitHub Pages 上的网页版替换为跳转页（pages-redirect/），并注销旧版 Service Worker。
+# 只能手动运行（Actions → Retire GitHub Pages → Run workflow）。运行前先在旧地址导出备份，
+# 到新地址导入——两个地址的数据互不相通，跳转生效后旧地址的数据就打不开了。
+# 跳转页保持部署即可（免费）：长期没打开过的设备下次打开旧地址时，仍会被带到新地址。
+name: Retire GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # 任意路径都跳转（如旧的 /index.html）
+      - run: cp pages-redirect/index.html pages-redirect/404.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-redirect
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -8,9 +8,10 @@
 - `pnpm build` —— 类型检查 + 构建；`dist/` 即为可加载的扩展目录（manifest 由 vite.config.ts 插件生成；扩展图标的唯一源文件是 `public/icon.svg`，构建时用 resvg 栅格化为 16 / 32 / 48 / 128 PNG，页面 favicon 直接用 SVG）
 - `pnpm zip` —— 构建并打包为 `startpage-extension.zip`
 - `pnpm build:web` —— 网页版（`--mode web`）输出到 `dist-web/`：不生成扩展 manifest，改为 Web App manifest、iOS 主屏幕图标（满版，由 `fullBleedIcon()` 从同一个 SVG 派生）与 theme-color。两版共用同一份代码，运行时用 `lib/env.ts` 的 `isExtension` 区分
-- GitHub Pages：推送到 main 时由 `.github/workflows/deploy-pages.yml` 构建网页版并发布（`BASE_PATH=/仓库名/`，网页版支持部署在子路径下；index.html 里的 `/xxx` 由 vite 自动加前缀，插件注入的链接与 manifest 也已按 base 处理，新增根路径引用时注意）
+- 部署：网页版托管在 Cloudflare Workers（纯静态资源，`wrangler.jsonc`），域名 `https://lucidstart.pixelweave.dev/`。`.github/workflows/ci.yml` 在 PR / 推送时跑 lint 与两种构建，推送到 main 时再部署（需要仓库 Secrets `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`）。缓存头由 webApp 插件生成的 `_headers` 控制（只在网页版输出：Chrome 拒绝加载含 `_` 开头文件的扩展，所以不能放进 `public/`）。Cloudflare 会把 `/index.html` 307 到 `/`，所以预缓存清单里 index.html 写作 `./`。网页版仍支持用 `BASE_PATH` 部署在子路径下（index.html 里的 `/xxx` 由 vite 自动加前缀，插件注入的链接与 manifest 也已按 base 处理，新增根路径引用时注意）
+- 旧地址 `pixxelweave.github.io/lucid-startpage/`：`.github/workflows/retire-pages.yml`（只能手动运行）把它替换为 `pages-redirect/` 的跳转页，并用一个只负责注销的 sw.js 替换旧版 Service Worker
 - 网页版 Service Worker：源文件 `src/service-worker.js`（不经打包），构建时 webApp 插件注入版本号与预缓存清单后输出 `sw.js`；注册与“切到后台时刷新到新版本”见 `lib/serviceWorker.ts`。只在网页版生产构建且安全来源下启用（扩展版、开发环境、局域网 http 都不启用）。策略：预缓存全部输出文件（字体除外），导航返回当前版本的 index.html，同源缓存优先；导航图标（iTab CDN 按 CORS、Google favicon 按原始地址缓存不透明响应）先显示缓存、后台更新，分别设条目上限；其他跨域请求不拦截。新增图标来源时同步更新 service-worker.js 的 `iconKindOf`。注册时申请持久存储（`navigator.storage.persist()`）
-- `newtab-redirect/`：独立的极简扩展（无权限、无构建），新标签页跳转到 GitHub Pages 上的网页版，使新标签页与启动页 / 主页共用同一份数据。直接“加载已解压的扩展程序”使用；网址写在 `newtab.js`
+- `newtab-redirect/`：独立的极简扩展（无权限、无构建），新标签页跳转到网页版（lucidstart.pixelweave.dev），使新标签页与启动页 / 主页共用同一份数据。直接“加载已解压的扩展程序”使用；网址写在 `newtab.js`
 - `pnpm lint` —— oxlint + stylelint，提交前必须通过
 - `pnpm icons:sync` —— 从 iTab 图标库重新抓取图标索引（域名、名称、图案路径、底色），生成 `src/features/nav/icon-library.json`（已提交，不必每次运行）
 

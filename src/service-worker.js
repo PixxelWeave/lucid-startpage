@@ -1,5 +1,5 @@
-// Service Worker（只用于网页版）：GitHub Pages 对所有文件强制 max-age=600，
-// 由这里在浏览器一侧实现“带哈希的文件永久缓存 + 页面秒开 + 离线可用”。
+// Service Worker（只用于网页版）：在浏览器一侧实现“页面秒开 + 离线可用”，
+// 不依赖托管平台的缓存头（Cloudflare 上 assets/ 另有 immutable，见 vite.config.ts 的 headersFile）。
 //
 // 不经 vite 打包：构建时由 vite.config.ts 的 webApp 插件在文件头部注入本次构建的清单
 // （self.__LUCID_SW__ = { version, precache }），输出为 dist-web/sw.js。
@@ -35,14 +35,15 @@ const KEEP_VERSIONS = 2
 
 const scope = new URL(self.registration.scope)
 const toUrl = (path) => new URL(path, scope).href
-const INDEX_URL = toUrl('index.html')
+// 构建时 index.html 以目录地址（./）列入预缓存，见 vite.config.ts 的 writeServiceWorker
+const INDEX_URL = toUrl('./')
 const ASSETS_PATH = `${scope.pathname}assets/`
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(PRECACHE_NAME)
-      // cache: 'reload' 绕过 HTTP 缓存，避免把 10 分钟内缓存的旧 index.html 存进新版本
+      // cache: 'reload' 绕过 HTTP 缓存，避免把浏览器缓存的旧 index.html 存进新版本
       await cache.addAll(PRECACHE.map((path) => new Request(toUrl(path), { cache: 'reload' })))
       await self.skipWaiting()
     })(),

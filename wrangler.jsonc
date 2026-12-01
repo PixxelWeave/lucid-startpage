@@ -1,0 +1,14 @@
+// 网页版部署到 Cloudflare Workers（纯静态资源，没有 Worker 脚本）。
+// CI 推送到 main 时自动部署（见 .github/workflows/ci.yml）；手动部署：pnpm build:web && pnpm dlx wrangler@4 deploy
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "lucid-startpage",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist-web",
+  },
+  // 只通过自定义域名访问：存储按来源（origin）隔离，多一个 workers.dev 地址就多一份互不相通的数据
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "lucidstart.pixelweave.dev", "custom_domain": true }],
+}
